@@ -13,41 +13,63 @@ import ollama
 
 
 class Server:
-    def __inti__(self, server_socket):
-        self.server_socket = server_socket
+    def __init__(self):
+        self.server_socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)  # 使用socket创建一个网络通信对象(基于IPV4)
+        self.connection = None
+        self.client_address = None
 
-    def initialize_server(self):
-        server_socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)  # 使用socket创建一个网络通信对象(基于IPV4)
-        server_socket.bind(('0.0.0.0', 9527))  # 将所创建的通信对象server_socket,绑定本机的ip并且手动分配端口号
-        server_socket.listen(128)  # 设置服务器同一时间可以接受多少客户端请求
+    def start(self):
+        self.server_socket.bind(('0.0.0.0', 9527))  # 将所创建的通信对象server_socket,绑定本机的ip并且手动分配端口号
+        self.server_socket.listen(128)  # 设置服务器同一时间可以接受多少客户端请求
 
-    def handle_client(self,server_socket):
+        print(f'Server started... waiting for client')
+
         while True:
             # 客户端请求建立后,服务器产生一个新的通信对象专门和已经客户端进行通信--connection(类似于电话专线),同时接收到client的address(IP和端口这类信息)
-            connection, client_address = server_socket.accept()
+            self.connection, self.client_address = self.server_socket.accept()
+            print(f'New client is attempting to connect. IP address:{self.client_address}')
 
+            self.handle_client()
 
-
-
-    def msg_process(self, connection, client_address):
+    def handle_client(self):
         while True:
-
             # 服务器收到client 发送来的字节型的消息数据
-            bytes_contents = connection.recv(1024)
-            str_contents = bytes_contents.decode(encoding='utf-8')
+            bytes_contents = self.connection.recv(1024)
 
-            if str_contents == 'exit':
+            if not bytes_contents:
                 break
 
-            else:
-                # 把接收到的bytes_contents转换为大模型可以理解的数据结构
-                # 发送给本地大模型
-                # 接收本地大模型发回的数据
-                # 转换数据为bytes或者str
+            str_contents = bytes_contents.decode(encoding='utf-8')
+            print(f'user_ip: {self.client_address}, message: {str_contents}')
+
+            if str_contents.lower() == 'exit':
+                print('Client Disconnected')
+                break
+
+            reply = self.process_message(str_contents)
+            self.send_message(reply)
 
 
-                #将消息发送给client,这里目前还未接入本地模型,先用手动设置返回消息代替
-                connection.send('这里是本地模型返回的信息'.encode(encoding='UTF-8'))
 
+    def process_message(self, str_contents):
+
+        ollama_client = ollama.Client(host='http://127.0.0.1:11434')
+
+        model_respond = ollama_client.chat(model="qwen2.5:7b", messages=[{'role':'user', 'content':str_contents}])
+        str_model_respond = model_respond.message.content
+        return str_model_respond
+
+
+    def send_message(self, str_model_respond):
+        self.connection.send(str_model_respond.encode(encoding='utf-8'))
+
+
+    def close_server(self):
+        self.server_socket.close()
+
+if __name__ == '__main__':
+    server = Server()
+
+    server.start()
 
 
