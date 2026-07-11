@@ -48,7 +48,6 @@ class Server:
 
     def handle_client(self, client_address, connection):
 
-
         user_info = {}
 
         connection.send('Please enter your user id: '.encode(encoding='utf-8'))
@@ -79,7 +78,7 @@ class Server:
                                 encoding='utf8'))  # 注册成功直接视为登录成功，退出函数
 
                         # 注册成功,接入聊天模型
-                        self.Chat_AI(client_address, connection)
+                        self.Chat_AI(user_id, client_address, connection)
                     else:
                         connection.send('Register failed!'.encode(encoding='utf8'))
 
@@ -96,7 +95,7 @@ class Server:
             for i in range(1, max_chance + 1):
                 connection.send('Please enter your password: '.encode(encoding='utf-8'))
                 input_password = connection.recv(1024).decode(encoding='utf-8').strip()
-                print(input_password)
+
 
                 #此处的验证也需要接入数据库验证:
                 password_result = self.mysql.query_password(user_id, input_password)
@@ -105,7 +104,7 @@ class Server:
                     connection.send('You are already logged in!'.encode(encoding='utf-8'))
 
                     # 登陆成功,接入聊天模型
-                    self.Chat_AI(client_address, connection)
+                    self.Chat_AI(user_id, client_address, connection)
 
                     return True
                 else:
@@ -117,7 +116,7 @@ class Server:
                         return False
 
 
-    def Chat_AI(self, client_address, connection):
+    def Chat_AI(self, user_id, client_address, connection):
             while True:
                 # 服务器收到client 发送来的字节型的消息数据
                 bytes_contents = connection.recv(1024)
@@ -126,7 +125,10 @@ class Server:
                     break
 
                 str_contents = bytes_contents.decode(encoding='utf-8')
-                print(f'user_ip: {client_address}, message: {str_contents}')
+                #将用户发来的消息写入数据库:
+                self.mysql.insert_chat(user_id,"用户", str_contents)
+
+                print(f'成功写入:user_ip: {client_address}, message: {str_contents}')
 
                 if str_contents.lower() == 'exit':
                     print('Client Disconnected')
@@ -134,6 +136,10 @@ class Server:
 
                 reply = self.AI_reply(str_contents)
                 connection.send(reply.encode(encoding='utf-8'))
+
+                # 将AI回复用户的消息写入数据库
+                self.mysql.insert_chat(user_id, 'Assistant', reply)
+                print('AI回复已经成功写入!')
 
             connection.close()
             print(f'Client {client_address} disconnected')

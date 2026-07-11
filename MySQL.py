@@ -80,7 +80,6 @@ class MySQL:
 
             cursor.execute(sql, (user_id,))
             result = cursor.fetchone()
-            print(result[0])
 
             if input_password == result[0].strip():
                 return True
@@ -112,6 +111,23 @@ class MySQL:
             connection.rollback()
             return False
 
+        finally:
+            cursor.close()
+            connection.close()
+
+    def insert_chat(self, user_id, role, message ):
+        connection = self.connect()
+        cursor = connection.cursor()
+
+        try:
+            sql = 'insert into chat_log (user_id, role, message) values(%s, %s, %s)'
+            cursor.execute(sql, (user_id, role, message))
+            connection.commit()
+            return True
+        except Exception as e:
+            print(e)
+            connection.rollback()
+            return False
         finally:
             cursor.close()
             connection.close()
