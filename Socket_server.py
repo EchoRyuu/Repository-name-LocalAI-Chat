@@ -8,6 +8,8 @@
 @Desc   :socket服务端  能够并发处理多个客户端请求
 """
 
+from MySQL import MySQL
+
 import socket
 import ollama
 import threading
@@ -18,6 +20,15 @@ class Server:
         self.server_socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)  # 使用socket创建一个网络通信对象(基于IPV4)
         self.server_socket.bind(('0.0.0.0', 9527))  # 将所创建的通信对象server_socket,绑定本机的ip并且手动分配端口号
         self.server_socket.listen(128)  # 设置服务器同一时间可以接受多少客户端请求
+
+        self.mysql = MySQL(
+                host='localhost',
+                port=3306,
+                user='root',
+                password='root',
+                charset='utf8',
+                database='test'
+            )
 
     def start(self):
 
@@ -36,12 +47,18 @@ class Server:
             thread.start()
 
     def handle_client(self, client_address, connection):
+
+
         user_info = {}
 
         connection.send('Please enter your user id: '.encode(encoding='utf-8'))
 
         user_id = connection.recv(1024).decode(encoding='utf-8')
-        if user_id not in user_info.keys():
+
+        #这里应该接入数据库来判断user_id是否存在
+        query_result = self.mysql.query_user(user_id)
+        if query_result == None:
+
             #使用一个循环让用户必须输入正确的 y 或 n
             while True:
                 connection.send('Invalid user id, do you want to register a new one? (y/n): '.encode(encoding='utf-8'))
@@ -50,12 +67,24 @@ class Server:
                     connection.send('Please enter your password: '.encode(encoding='utf-8'))
                     password = connection.recv(1024).decode(encoding='utf-8')
                     user_info[user_id] = password
-                    connection.send(f'Register successfully!\n New user id: {user_id}. You are now logged in.\nWelcome, how can I help you today'.encode(encoding='utf8')) # 注册成功直接视为登录成功，退出函数
 
-                    #注册成功,接入聊天模型
-                    self.Chat_AI(client_address, connection)
+                    #把注册好的 user_id和password 写入数据库中
+                    reg_result = self.mysql.insert_user(user_id, password)
+
+                    if reg_result == True:
+                        connection.send('Register successfully!'.encode(encoding='utf8'))
+
+                        connection.send(
+                            f'Register successfully!\n New user id: {user_id}. You are now logged in.\nWelcome, how can I help you today'.encode(
+                                encoding='utf8'))  # 注册成功直接视为登录成功，退出函数
+
+                        # 注册成功,接入聊天模型
+                        self.Chat_AI(client_address, connection)
+                    else:
+                        connection.send('Register failed!'.encode(encoding='utf8'))
 
                     return user_info
+
                 elif answer == 'n':
                     connection.send('Sorry, our AI is only available to registered users.'.encode(encoding='utf8'))
                     return False  # 拒绝注册，登录失败，退出函数
@@ -66,8 +95,13 @@ class Server:
             max_chance = 3
             for i in range(1, max_chance + 1):
                 connection.send('Please enter your password: '.encode(encoding='utf-8'))
-                password = connection.recv(1024).decode(encoding='utf-8')
-                if user_info[user_id] == password:
+                input_password = connection.recv(1024).decode(encoding='utf-8').strip()
+                print(input_password)
+
+                #此处的验证也需要接入数据库验证:
+                password_result = self.mysql.query_password(user_id, input_password)
+                if password_result == True:
+
                     connection.send('You are already logged in!'.encode(encoding='utf-8'))
 
                     # 登陆成功,接入聊天模型
@@ -119,5 +153,6 @@ if __name__ == '__main__':
     server = Server()
 
     server.start()
+
 
 
