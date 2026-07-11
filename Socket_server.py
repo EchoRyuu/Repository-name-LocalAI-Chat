@@ -36,27 +36,75 @@ class Server:
             thread.start()
 
     def handle_client(self, client_address, connection):
-        while True:
-            # 服务器收到client 发送来的字节型的消息数据
-            bytes_contents = connection.recv(1024)
+        user_info = {}
 
-            if not bytes_contents:
-                break
+        connection.send('Please enter your user id: '.encode(encoding='utf-8'))
 
-            str_contents = bytes_contents.decode(encoding='utf-8')
-            print(f'user_ip: {client_address}, message: {str_contents}')
+        user_id = connection.recv(1024).decode(encoding='utf-8')
+        if user_id not in user_info.keys():
+            #使用一个循环让用户必须输入正确的 y 或 n
+            while True:
+                connection.send('Invalid user id, do you want to register a new one? (y/n): '.encode(encoding='utf-8'))
+                answer = connection.recv(1024).decode(encoding='utf-8').lower().strip()
+                if answer == 'y':
+                    connection.send('Please enter your password: '.encode(encoding='utf-8'))
+                    password = connection.recv(1024).decode(encoding='utf-8')
+                    user_info[user_id] = password
+                    connection.send(f'Register successfully!\n New user id: {user_id}. You are now logged in.\nWelcome, how can I help you today'.encode(encoding='utf8')) # 注册成功直接视为登录成功，退出函数
 
-            if str_contents.lower() == 'exit':
-                print('Client Disconnected')
-                break
+                    #注册成功,接入聊天模型
+                    self.Chat_AI(client_address, connection)
 
-            reply = self.process_message(str_contents)
-            connection.send(reply.encode(encoding='utf-8'))
+                    return user_info
+                elif answer == 'n':
+                    connection.send('Sorry, our AI is only available to registered users.'.encode(encoding='utf8'))
+                    return False  # 拒绝注册，登录失败，退出函数
+                else:
+                    connection.send('Please enter y or n'.encode(encoding='utf8'))
+        else:
+            # 已有账号，验证密码
+            max_chance = 3
+            for i in range(1, max_chance + 1):
+                connection.send('Please enter your password: '.encode(encoding='utf-8'))
+                password = connection.recv(1024).decode(encoding='utf-8')
+                if user_info[user_id] == password:
+                    connection.send('You are already logged in!'.encode(encoding='utf-8'))
 
-        connection.close()
-        print(f'Client {client_address} disconnected')
+                    # 登陆成功,接入聊天模型
+                    self.Chat_AI(client_address, connection)
 
-    def process_message(self, str_contents):
+                    return True
+                else:
+                    chance_left = max_chance - i
+                    if chance_left > 0:
+                        connection.send(f'The password is incorrect, please enter again. Only {chance_left} chances are left.'.encode(encoding='utf-8'))
+                    else:
+                        connection.send('Sorry, login failed. Maximum attempts reached.'.encode(encoding='utf-8'))
+                        return False
+
+
+    def Chat_AI(self, client_address, connection):
+            while True:
+                # 服务器收到client 发送来的字节型的消息数据
+                bytes_contents = connection.recv(1024)
+
+                if not bytes_contents:
+                    break
+
+                str_contents = bytes_contents.decode(encoding='utf-8')
+                print(f'user_ip: {client_address}, message: {str_contents}')
+
+                if str_contents.lower() == 'exit':
+                    print('Client Disconnected')
+                    break
+
+                reply = self.AI_reply(str_contents)
+                connection.send(reply.encode(encoding='utf-8'))
+
+            connection.close()
+            print(f'Client {client_address} disconnected')
+
+    def AI_reply(self, str_contents):
 
         ollama_client = ollama.Client(host='http://127.0.0.1:11434')
 
