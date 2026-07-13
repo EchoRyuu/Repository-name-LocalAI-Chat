@@ -13,6 +13,7 @@ from MySQL import MySQL
 import socket
 import ollama
 import threading
+import re
 
 
 class Server:
@@ -63,26 +64,29 @@ class Server:
                 connection.send('Invalid user id, do you want to register a new one? (y/n): '.encode(encoding='utf-8'))
                 answer = connection.recv(1024).decode(encoding='utf-8').lower().strip()
                 if answer == 'y':
-                    connection.send('Please enter your password: '.encode(encoding='utf-8'))
-                    password = connection.recv(1024).decode(encoding='utf-8')
-                    user_info[user_id] = password
+                    while True:
+                        connection.send('密码长度6~12,只能包含数字字母下划线\nPlease enter your password: '.encode(encoding='utf-8'))
+                        password = connection.recv(1024).decode(encoding='utf-8')
+                        check_res = self.check_password(password)
 
-                    #把注册好的 user_id和password 写入数据库中
-                    reg_result = self.mysql.insert_user(user_id, password)
+                        if check_res == True:
+                            # 把注册好的 user_id和password 写入数据库中
+                            reg_result = self.mysql.insert_user(user_id, password)
+                            print(f'用户注册信息已经成功写入数据库:{user_id}:{password}')
 
-                    if reg_result == True:
-                        connection.send('Register successfully!'.encode(encoding='utf8'))
+                            if reg_result == True:
+                                connection.send(
+                                    f'Register successfully!\n New user id: {user_id}. You are now logged in.\n既不快,也不准,你随便问,我瞎鸡儿答'.encode(
+                                        encoding='utf8'))  # 注册成功直接视为登录成功，退出函数
 
-                        connection.send(
-                            f'Register successfully!\n New user id: {user_id}. You are now logged in.\nWelcome, how can I help you today'.encode(
-                                encoding='utf8'))  # 注册成功直接视为登录成功，退出函数
+                                # 修复：注册成功后立即进入聊天循环，并结束当前登录处理。
+                                # 原来的 break 只会退出“密码输入”循环，外层循环仍会继续等待 y/n。
+                                self.Chat_AI(user_id, client_address, connection)
+                                return True
+                            else:
+                                connection.send('Register failed!'.encode(encoding='utf8'))
 
-                        # 注册成功,接入聊天模型
-                        self.Chat_AI(user_id, client_address, connection)
-                    else:
-                        connection.send('Register failed!'.encode(encoding='utf8'))
-
-                    return user_info
+                            return False
 
                 elif answer == 'n':
                     connection.send('Sorry, our AI is only available to registered users.'.encode(encoding='utf8'))
@@ -153,12 +157,16 @@ class Server:
 
         return str_model_respond
 
+    def check_password(self, password):
+        if 6 <= len(password) <= 12:
+            if re.findall(r'^[A-Za-z0-9_]{6,12}$', password):
+                return True
+        return False
 
 
 if __name__ == '__main__':
     server = Server()
 
     server.start()
-
 
 
