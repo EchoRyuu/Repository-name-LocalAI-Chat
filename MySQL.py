@@ -8,7 +8,12 @@
 @Desc   :
 """
 
+import os
+
 import pymysql
+from dotenv import load_dotenv
+
+load_dotenv()
 
 class MySQL:
     def __init__(self, host, port, user, password, charset, database):
@@ -133,9 +138,16 @@ class MySQL:
             connection.close()
 
 if __name__ == '__main__':
-    show_sql = MySQL(host='localhost',port=3306,user='root',password='root',charset='utf8', database='test')
+    # 直接运行本文件时，也从 .env 读取配置，避免把真实密码写进代码。
+    show_sql = MySQL(
+        host=os.getenv('MYSQL_HOST', '127.0.0.1'),
+        port=int(os.getenv('MYSQL_PORT', '3306')),
+        user=os.getenv('MYSQL_USER', 'root'),
+        password=os.getenv('MYSQL_PASSWORD', ''),
+        charset=os.getenv('MYSQL_CHARSET', 'utf8mb4'),
+        database=os.getenv('MYSQL_DATABASE', 'localai_chat')
+    )
     show_sql.input_exec_sql()
-
 
 
 

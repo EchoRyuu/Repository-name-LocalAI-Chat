@@ -6,6 +6,7 @@
 """
 
 import json
+import os
 import socket
 import threading
 import uuid
@@ -13,13 +14,16 @@ from http import HTTPStatus
 from http.cookies import SimpleCookie
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from dotenv import load_dotenv
 
-SOCKET_HOST = "127.0.0.1"
-SOCKET_PORT = 9527
+load_dotenv()
+
+SOCKET_HOST = os.getenv("SOCKET_HOST", "127.0.0.1")
+SOCKET_PORT = int(os.getenv("SOCKET_PORT", "9527"))
 # 监听所有本机网卡，才允许同一局域网的其他设备访问网页。
 # 浏览器访问时请使用本机局域网 IP，例如：http://192.168.1.10:8080
-WEB_HOST = "0.0.0.0"
-WEB_PORT = 8080
+WEB_HOST = os.getenv("WEB_HOST", "0.0.0.0")
+WEB_PORT = int(os.getenv("WEB_PORT", "8080"))
 ROOT = Path(__file__).resolve().parent
 
 # 每个浏览器会话持有一条已登录的 TCP 连接；锁防止两个请求同时读写同一连接。

@@ -10,25 +10,32 @@
 
 from MySQL import MySQL
 
+import os
 import socket
 import ollama
 import threading
 import re
+from dotenv import load_dotenv
+
+
+# 从项目根目录的 .env 读取本机配置；.env 不会提交到 GitHub。
+load_dotenv()
 
 
 class Server:
     def __init__(self):
         self.server_socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)  # 使用socket创建一个网络通信对象(基于IPV4)
-        self.server_socket.bind(('0.0.0.0', 9527))  # 将所创建的通信对象server_socket,绑定本机的ip并且手动分配端口号
+        self.server_socket.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self.server_socket.bind((os.getenv('SOCKET_BIND_HOST', '0.0.0.0'), int(os.getenv('SOCKET_PORT', '9527'))))
         self.server_socket.listen(128)  # 设置服务器同一时间可以接受多少客户端请求
 
         self.mysql = MySQL(
-                host='localhost',
-                port=3306,
-                user='root',
-                password='root',
-                charset='utf8',
-                database='test'
+                host=os.getenv('MYSQL_HOST', '127.0.0.1'),
+                port=int(os.getenv('MYSQL_PORT', '3306')),
+                user=os.getenv('MYSQL_USER', 'root'),
+                password=os.getenv('MYSQL_PASSWORD', ''),
+                charset=os.getenv('MYSQL_CHARSET', 'utf8mb4'),
+                database=os.getenv('MYSQL_DATABASE', 'localai_chat')
             )
 
     def start(self):
@@ -150,9 +157,12 @@ class Server:
 
     def AI_reply(self, str_contents):
 
-        ollama_client = ollama.Client(host='http://127.0.0.1:11434')
+        ollama_client = ollama.Client(host=os.getenv('OLLAMA_HOST', 'http://127.0.0.1:11434'))
 
-        model_respond = ollama_client.chat(model="qwen2.5:7b", messages=[{'role':'user', 'content':str_contents}])
+        model_respond = ollama_client.chat(
+            model=os.getenv('OLLAMA_MODEL', 'qwen2.5:7b'),
+            messages=[{'role':'user', 'content':str_contents}]
+        )
         str_model_respond = model_respond.message.content
 
         return str_model_respond
@@ -168,5 +178,4 @@ if __name__ == '__main__':
     server = Server()
 
     server.start()
-
 
